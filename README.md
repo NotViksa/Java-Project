@@ -8,6 +8,7 @@
 - PostgreSQL
 - Spring Data JPA, MapStruct, Lombok, Jakarta Validation
 - Swagger UI (springdoc)
+- JUnit, Mockito и H2 за тестовете
 
 ## Таблици
 
@@ -76,7 +77,7 @@
 | PATCH            | `/api/reservations/{id}/check-in`  | Настаняване                                           |
 | PATCH            | `/api/reservations/{id}/check-out` | Освобождаване на стаята                               |
 
-Ако хотелът има стаи, стаята има резервации или гостът има резервации, изтриването връща 409.
+Ако хотелът има стаи, стаята има резервации, гостът има резервации или екстра се използва от стая, изтриването връща 409.
 
 ## Как да стартираш
 
@@ -143,6 +144,20 @@ DB_PASSWORD=твоята_парола
 
 Първото стартиране може да отнеме няколко минути, защото `mvnw` сваля Maven и зависимостите. След това отвори [Swagger UI](http://localhost:8080/swagger-ui.html).
 
+## Тестове
+
+```
+.\mvnw test
+```
+
+Тестовете вървят с H2 в PostgreSQL режим и не пипат истинската база, така че не ти трябва пуснат PostgreSQL. Има 31 теста:
+
+- `PricingServiceTest` - сезонна цена, отстъпка за 7+ нощувки, закръгляне и невалидни дати.
+- `ReservationServiceTest` - правилата за дати, капацитет, застъпване и статуси.
+- `ReservationIntegrationTest` - цяла резервация: създаване, 409 при застъпване, отказ и нова резервация.
+- `ReservationConcurrencyTest` - две едновременни резервации; едната минава, другата получава 409.
+- `BusinessRulesIntegrationTest` - изтриване със зависимости и застъпващи се сезони.
+
 ## Кой какво прави
 
 Всеки си работи по неговите неща. Ако нещо трябва да се промени по кода на другия, първо се питаме.
@@ -185,31 +200,36 @@ DB_PASSWORD=твоята_парола
 
 След всяка стъпка проверяваме каквото е готово през Swagger.
 
-## Checklist - Надежда
+## Checklist - Недежда
 
-Пълното разпределение е по-горе. Това е checklist само за твоята част.
+Пълното разпределение е по-горе. Това е checklist само за твоята част и всичко в него е готово.
 
-### 1. Първо - reservation DTO/mapper и цени (тези ми трябват направени за да продължа моите неща)
+### 1. Reservation DTO/mapper и цени
 
-- `CreateReservationRequest`: `roomId`, `guestId`, `checkInDate`, `checkOutDate`, `guestCount`. Validation: `@NotNull`, `guestCount >= 1`, check-in днес или в бъдеще, check-out след check-in.
-- `ReservationDto`: `id`, `guestId`, `guestName`, `roomId`, `roomNumber`, `hotelId`, `hotelName`, дати, `guestCount`, `totalPrice`, `status`, `createdAt`.
-- `ReservationMapper`: `toDto(Reservation)` и `toEntity(request, Room, Guest)`. Игнорирай `id`, `totalPrice`, `status` и `createdAt` при създаване. `guestName` е `firstName + lastName`, а `hotelName` идва от `room.hotel.name`.
-- `PricingService.calculateTotal(Room, LocalDate, LocalDate)`: сезонна цена за всяка нощувка; 7+ нощувки → 10% върху общата сума; `BigDecimal`, `HALF_UP`, 2 знака.
+- [x] `CreateReservationRequest`: `roomId`, `guestId`, `checkInDate`, `checkOutDate`, `guestCount`. Validation: `@NotNull`, `guestCount >= 1`, check-in днес или в бъдеще, check-out след check-in.
+- [x] `ReservationDto`: `id`, `guestId`, `guestName`, `roomId`, `roomNumber`, `hotelId`, `hotelName`, дати, `guestCount`, `totalPrice`, `status`, `createdAt`.
+- [x] `ReservationMapper`: `toDto(Reservation)` и `toEntity(request, Room, Guest)`. Игнорирай `id`, `totalPrice`, `status` и `createdAt` при създаване. `guestName` е `firstName + lastName`, а `hotelName` идва от `room.hotel.name`.
+- [x] `PricingService.calculateTotal(Room, LocalDate, LocalDate)`: сезонна цена за всяка нощувка; 7+ нощувки → 10% върху общата сума; `BigDecimal`, `HALF_UP`, 2 знака.
 
 ### 2. DTOs, mappers и CRUD
 
-- DTOs: `HotelDto(id, name, city, address, description)`, `RoomDto(id, roomNumber, type, capacity, pricePerNight, hotelId, extraIds)`, `RoomExtraDto(id, name)`, `SeasonDto(id, name, startDate, endDate, priceMultiplier)`, `GuestDto(id, firstName, lastName, email, phoneNumber)`.
-- Validation: задължителни полета, `capacity >= 1`, `pricePerNight > 0`, `priceMultiplier > 0`, `startDate <= endDate`, валиден email.
-- MapStruct: `toEntity` игнорира id и връзките; `toDto` трябва да върне `hotelId` и `extraIds`.
-- CRUD service и controller за хотели, стаи, екстри, сезони и гости. Endpoint-ите са в таблицата по-горе.
-- `POST` връща 201, `GET`/`PUT` - 200, `DELETE` - 204. Използвай `@Valid` и `@Transactional`.
-- Липсващ id → 404. Дублирани `roomNumber` в хотел, `email` или `extra.name` → 409. При update проверката е без текущия запис.
-- Изтриване с зависимости → 409: хотел със стаи, стая или гост с резервации, екстра, използвана от стая.
-- При create/update на стая: липсващ `hotelId` или `extraId` → 404. При update `extras` се заменят, не се добавят.
+- [x] DTOs: `HotelDto(id, name, city, address, description)`, `RoomDto(id, roomNumber, type, capacity, pricePerNight, hotelId, extraIds)`, `RoomExtraDto(id, name)`, `SeasonDto(id, name, startDate, endDate, priceMultiplier)`, `GuestDto(id, firstName, lastName, email, phoneNumber)`.
+- [x] Validation: задължителни полета, `capacity >= 1`, `pricePerNight > 0`, `priceMultiplier > 0`, `startDate <= endDate`, валиден email.
+- [x] MapStruct: `toEntity` игнорира id и връзките; `toDto` трябва да върне `hotelId` и `extraIds`.
+- [x] CRUD service и controller за хотели, стаи, екстри, сезони и гости. Endpoint-ите са в таблицата по-горе.
+- [x] `POST` връща 201, `GET`/`PUT` - 200, `DELETE` - 204. Използвай `@Valid` и `@Transactional`.
+- [x] Липсващ id → 404. Дублирани `roomNumber` в хотел, `email` или `extra.name` → 409. При update проверката е без текущия запис.
+- [x] Изтриване с зависимости → 409: хотел със стаи, стая или гост с резервации, екстра, използвана от стая.
+- [x] При create/update на стая: липсващ `hotelId` или `extraId` → 404. При update `extras` се заменят, не се добавят.
 
 ### 3. Свободни стаи, сезони и Swagger
 
-- `GET /api/rooms/available` с `hotelId`, `checkInDate`, `checkOutDate` и `guestCount`. `hotelId` е задължителен.
-- Използвай `RoomRepository.findAvailable(..., ReservationStatus.CANCELLED)`. Валидирай датите и `guestCount`, после върни `List<RoomDto>`.
-- Сезоните не могат да се застъпват. При create/update → 409, без текущия season. Ако ти трябват repository методи, кажи на Виктор.
-- Swagger: `@Operation`, `@ApiResponse` и `@Parameter` за твоите CRUD endpoint-и и `/api/rooms/available`. Слагаш `@Schema` на DTO полетата.
+- [x] `GET /api/rooms/available` с `hotelId`, `checkInDate`, `checkOutDate` и `guestCount`. `hotelId` е задължителен.
+- [x] Използвай `RoomRepository.findAvailable(..., ReservationStatus.CANCELLED)`. Валидирай датите и `guestCount`, после върни `List<RoomDto>`.
+- [x] Сезоните не могат да се застъпват. При create/update → 409, без текущия season. Ако ти трябват repository методи, кажи на Виктор.
+- [x] Swagger: `@Operation`, `@ApiResponse` и `@Parameter` за твоите CRUD endpoint-и и `/api/rooms/available`. Слагаш `@Schema` на DTO полетата.
+
+### 4. Остава
+
+- [ ] `@Size` на текстовите полета, за да връща 400 вместо 409 при прекалено дълъг вход: `HotelDto` (name 100, city 100, address 200, description 1000), `GuestDto` (first/last 50, email 100, phone 20), `RoomExtraDto` (name 50).
+- [ ] Решаваш дали `GuestDto.phoneNumber` остава `@NotBlank`, при положение че колоната в базата е nullable.
