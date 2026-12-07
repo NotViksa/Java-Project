@@ -2,6 +2,7 @@
 package com.tu.javaproject.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 public record RoomExtraDto(
@@ -10,6 +11,7 @@ public record RoomExtraDto(
     Long id,
 
     @NotBlank
+    @Size(max = 50)
     @Schema(description = "Extra name")
     String name
 
